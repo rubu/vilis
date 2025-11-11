@@ -1,0 +1,17 @@
+{
+  "name": "vilis",
+  "version": "0.0.1",
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=server\" \"npm run dev --workspace=client\" --names \"server,client\" --prefix-colors \"blue,green\""
+  }
+}

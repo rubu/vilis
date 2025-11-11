@@ -1,0 +1,33 @@
+{
+  "name": "vilis-server",
+  "version": "0.0.1",
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "cmake-js": "^7.3.1",
+    "node-addon-api": "^8.5.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.2",
+    "vite-node": "^5.0.0",
+    "vite-plugin-node": "^7.0.0"
+  },
+  "dependencies": {
+    "fastify": "^5.6.2",
+    "uuid": "^13.0.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite-node --watch src/index.ts",
+    "start": "node dist/index.js",
+    "build-native-addon": "cmake-js build"
+  },
+  "binary": {
+    "napi_versions": [
+      9
+    ]
+  },
+  "type": "module"
+}
