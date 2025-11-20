@@ -1,17 +1,26 @@
 import fastify, { FastifyRequest } from 'fastify';
 import { createRequire } from 'module';
 import { v4 as uuidv4 } from 'uuid';
-import { createSession } from '../native-addon/native-addon.js';
+import { mkdtemp, writeFile } from 'fs/promises';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { createSessionBuilder } from '../native-addon/native-addon.js';
 
 const server = fastify();
 
-const sessions = new Map<string, { sdp: string }>();
+interface SessionEntry {
+    offers: string;
+    answer?: string;
+    directory: string;
+    sessionBuilder?: any;
+}
+const sessions = new Map<string, SessionEntry>();
 
 server.get('/api/sessions', (req, res) => {
     return { id: uuidv4() };
 });
 
-server.post('/api/sessions/:sessionId/sdp', (
+server.post('/api/sessions/:sessionId/sdp', async (
     req: FastifyRequest<{
         Params: { sessionId: string };
         Body: { sdp: string };
@@ -19,8 +28,12 @@ server.post('/api/sessions/:sessionId/sdp', (
     res
 ) => {
     console.log('sdp', req.body);
-    sessions.set(req.params.sessionId, { sdp: req.body.sdp });
-    createSession();
+    const directory = await mkdtemp(join(tmpdir(), 'vilis-'));
+    const entry: SessionEntry = { offers: req.body.sdp, directory };
+    sessions.set(req.params.sessionId, entry);
+    const offerPath = join(directory, 'offer');
+    await writeFile(offerPath, req.body.sdp);
+    entry.sessionBuilder = createSessionBuilder(offerPath);
     return {};
 });
 

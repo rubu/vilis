@@ -3,8 +3,9 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 export const {
     getNapiVersion,
+    getLibavFormatVersion,
     testCppException,
-    createSession,
+    createSessionBuilder,
 } = require('../bin/native-addon.node');
 
 console.info('loading native addon');
@@ -22,3 +23,5 @@ try {
         console.info(`NAPI version: ${getNapiVersion()}`);
     }
 }
+
+console.info(`libaformat version: ${getLibavFormatVersion()}`)

@@ -19,10 +19,10 @@
     "uuid": "^13.0.0"
   },
   "scripts": {
-    "build": "vite build",
+    "build:server": "vite build",
     "dev": "vite-node --watch src/index.ts",
     "start": "node dist/index.js",
-    "build-native-addon": "cmake-js build"
+    "build:native-addon": "cmake-js build"
   },
   "binary": {
     "napi_versions": [
