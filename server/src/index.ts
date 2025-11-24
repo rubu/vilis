@@ -34,7 +34,11 @@ server.post('/api/sessions/:sessionId/sdp', async (
     const offerPath = join(directory, 'offer');
     await writeFile(offerPath, req.body.sdp);
     entry.sessionBuilder = createSessionBuilder(offerPath);
-    return {};
+    const answer = entry.sessionBuilder.getAnswer();
+    entry.answer = answer;
+    const answerPath = join(directory, 'answer');
+    await writeFile(answerPath, answer);
+    return { answer };
 });
 
 server.listen({ port: 3000 }, (err, address) => {
