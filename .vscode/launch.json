@@ -11,9 +11,32 @@
             "skipFiles": [
                 "<node_internals>/**"
             ],
+            "runtimeExecutable": "npm",
+            "runtimeArgs": [
+                "run",
+                "dev"
+            ],
+            "cwd": "${workspaceFolder}/server"
+        },
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "debug production server",
+            "skipFiles": [
+                "<node_internals>/**"
+            ],
             "program": "server/dist/index.js",
             "outFiles": [
                 "${workspaceFolder}/server/**/*.js"
+            ]
+        },
+        {
+            "type": "lldb",
+            "request": "launch",
+            "name": "debug skuju-vilis-cli",
+            "program": "${workspaceFolder}/server/build/native/skuju-vilis/skuju-vilis-cli",
+            "args": [
+                "${workspaceFolder}/data/models/ggml-lumii.bin"
             ]
         }
     ]

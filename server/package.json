@@ -1,5 +1,5 @@
 {
-  "name": "vilis-server",
+  "name": "skuju-vilis-server",
   "version": "0.0.1",
   "author": "",
   "license": "ISC",
@@ -22,7 +22,7 @@
     "build:server": "vite build",
     "dev": "vite-node --watch src/index.ts",
     "start": "node dist/index.js",
-    "build:native-addon": "cmake-js build"
+    "build:node-addon": "cmake-js build"
   },
   "binary": {
     "napi_versions": [

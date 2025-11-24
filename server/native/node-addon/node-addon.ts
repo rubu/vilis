@@ -1,12 +1,14 @@
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 export const {
+    getGstVersion,
     getNapiVersion,
     getLibavFormatVersion,
     testCppException,
     createSessionBuilder,
-} = require('../bin/native-addon.node');
+} = require(join(import.meta.dirname, '../../bin/node-addon.node'));
 
 console.info('loading native addon');
 let cppExceptionThrown = false;
@@ -20,8 +22,7 @@ try {
     }
 } finally {
     if (cppExceptionThrown) {
-        console.info(`NAPI version: ${getNapiVersion()}`);
+        console.info(`napi version: ${getNapiVersion()}`);
     }
 }
-
-console.info(`libaformat version: ${getLibavFormatVersion()}`)
+console.info(`gstreamer version: ${getGstVersion()}`);

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(native-addon)
+project(skuju-vilis-node-addon)
 
-add_subdirectory(native-addon)
+add_subdirectory(native)
 

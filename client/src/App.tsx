@@ -76,6 +76,35 @@ function App() {
     stream.getTracks().forEach(track => {
       peerConnection.addTrack(track, stream);
     });
+    peerConnection.onicecandidate = (event) => {
+      if (event.candidate) {
+        fetch(`/api/sessions/${sessionId}/ice-candidate`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(event.candidate.toJSON()),
+        });
+      }
+    }
+    peerConnection.oniceconnectionstatechange = (event) => {
+      console.log('ice connection state changed:', peerConnection.iceConnectionState);
+    }
+    peerConnection.onicegatheringstatechange = (event) => {
+      console.log('ice gathering state changed:', peerConnection.iceGatheringState);
+    }
+    peerConnection.onconnectionstatechange = (event) => {
+      console.log('connection state changed:', peerConnection.connectionState);
+    }
+    peerConnection.ontrack = (event) => {
+      console.log('track added:', event.track);
+    }
+    peerConnection.onicecandidateerror = (event) => {
+      console.error('ice candidate error:', event.error);
+    }
+    peerConnection.onsignalingstatechange = (event) => {
+      console.log('signaling state changed:', peerConnection.signalingState);
+    }
     peerConnection.createOffer().then(offer => {
       peerConnection.setLocalDescription(offer);
       fetch(`/api/sessions/${sessionId}/sdp`, {
@@ -86,6 +115,9 @@ function App() {
         body: JSON.stringify({ sdp: offer.sdp }),
       })
         .then(res => res.json())
+        .then(({sdp}: {sdp: string}) => {
+          peerConnection.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp }));
+        })
         .catch(err => {
           console.error('error sending sdp:', err);
         });

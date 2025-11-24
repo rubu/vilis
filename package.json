@@ -1,5 +1,5 @@
 {
-  "name": "vilis",
+  "name": "skuju-vilis",
   "version": "0.0.1",
   "author": "",
   "license": "ISC",
@@ -12,6 +12,7 @@
     "concurrently": "^8.2.2"
   },
   "scripts": {
-    "dev": "concurrently \"npm run dev --workspace=server\" \"npm run dev --workspace=client\" --names \"server,client\" --prefix-colors \"blue,green\""
+    "dev": "concurrently \"npm run dev --workspace=server\" \"npm run dev --workspace=client\" --names \"server,client\" --prefix-colors \"blue,green\"",
+    "build:node-addon": "npm run build:node-addon --workspace=server"
   }
 }
