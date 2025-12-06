@@ -219,6 +219,7 @@ GStreamerSession::~GStreamerSession()
     log_message_stream << "destroying gstreamer webrtc context 0x" << std::hex << reinterpret_cast<uintptr_t>(this);
     logger_.Log(Logger::Level::Debug, log_message_stream.str());
     SetState(GST_STATE_NULL, pipeline_.get());
+    glib_main_loop_.Quit();
 }
 
 void GStreamerSession::AddIceCandidate(uint32_t mline_index, const std::string &candidate)
@@ -265,6 +266,10 @@ void GStreamerSession::OnSignallingStateChanged(GstWebRTCSignalingState state)
         if (session_builder_callbacks_.on_signalling_state_changed_)
         {
             (*session_builder_callbacks_.on_signalling_state_changed_)(*this, *webrtc_signalling_state);
+        }
+        if (webrtc_signalling_state == WebrtcSignallingState::Stable)
+        {
+            SetState(GST_STATE_PLAYING, pipeline_.get());
         }
     }
     logger_.Log(Logger::Level::Debug, "signalling state changed to " + std::string(state_name));
@@ -508,8 +513,8 @@ std::shared_ptr<GStreamerSession> GStreamerSession::Create(Logger &logger
 void GStreamerSession::SetState(GstState state, GstElement *element)
 {
     std::optional<std::runtime_error> error;
-    glib_main_loop_.InvokeAndWait([this, &error, &state]() {
-        const auto result = gst_element_set_state(pipeline_.get(), state);
+    glib_main_loop_.InvokeAndWait([this, &state, &element, &error]() {
+        const auto result = gst_element_set_state(element, state);
         if (result != GST_STATE_CHANGE_SUCCESS && result != GST_STATE_CHANGE_ASYNC)
         {
             error = std::runtime_error("failed to change pipeline state to " + std::to_string(state));
@@ -519,13 +524,14 @@ void GStreamerSession::SetState(GstState state, GstElement *element)
     {
         throw *error;
     }
-    WaitForState(state, webrtc_);
+    WaitForState(state, element);
 }
 
 void GStreamerSession::OnNewSample(GstAppSink *appsink)
 {
     if (!session_callbacks_.on_transcribed_segment_)
     {
+        logger_.Log(Logger::Level::Error, "no transcribed segment callback set");
         return;
     }
 
@@ -551,17 +557,41 @@ void GStreamerSession::OnNewSample(GstAppSink *appsink)
         {
             // map.data contains the raw audio samples
             // map.size is the size in bytes
-            logger_.Log(Logger::Level::Debug, 
-                "received audio sample: " + std::to_string(map.size) + 
-                " bytes, caps: " + std::string(caps_str.get()));
-            
-            whisper_full(whisper_context_.get(), whisper_full_default_params(WHISPER_SAMPLING_GREEDY), reinterpret_cast<float*>(map.data), map.size / sizeof(float));
-
-            const int n_segments = whisper_full_n_segments(whisper_context_.get());
-            for (int i = 0; i < n_segments; ++i)
+            //logger_.Log(Logger::Level::Debug, "received audio sample: " + std::to_string(map.size) + " bytes, caps: " + std::string(caps_str.get()));
+            const size_t new_samples = map.size / sizeof(float);
+            const size_t existing_samples = audio_samples_.size();
+            audio_samples_.resize(existing_samples + new_samples);
+            memcpy(audio_samples_.data() + existing_samples, map.data, map.size);
+            if (audio_samples_.size() >= 5 * 16000) // 5 seconds of audio
             {
-                const char * text = whisper_full_get_segment_text(whisper_context_.get(), i);
-                (*session_callbacks_.on_transcribed_segment_)(text);
+                if (whisper_full(whisper_context_.get()
+                    , whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
+                    , reinterpret_cast<float*>(audio_samples_.data())
+                    , static_cast<int>(audio_samples_.size())
+                    ) == -1)
+                {
+                    logger_.Log(Logger::Level::Error, "failed to transcribe audio");
+                    gst_buffer_unmap(buffer, &map);
+                    return;
+                }
+
+                const int n_segments = whisper_full_n_segments(whisper_context_.get());
+                if (n_segments != 0)
+                {
+                    std::stringstream log_message_stream;
+                    log_message_stream << "transcribed "
+                        << audio_samples_.size() 
+                        << " audio samples to "
+                        << n_segments
+                        << " segments";
+                    logger_.Log(Logger::Level::Debug, log_message_stream.str());
+                    for (int i = 0; i < n_segments; ++i)
+                    {
+                        const char * text = whisper_full_get_segment_text(whisper_context_.get(), i);
+                        (*session_callbacks_.on_transcribed_segment_)(text);
+                    }                    
+                }
+                audio_samples_.clear();
             }
             gst_buffer_unmap(buffer, &map);
         }

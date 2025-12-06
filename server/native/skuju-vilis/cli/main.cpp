@@ -61,6 +61,7 @@ int main(int argc, char** argv)
         std::condition_variable session_created_condition_variable;
         std::mutex session_created_mutex;
         std::unique_lock<std::mutex> lock(session_created_mutex);
+        bool session_created = false;
 
         auto session_builder = SessionBuilder::Create(SessionBuilder::SessionBuilderType::GStreamer
             , logger
@@ -72,7 +73,7 @@ int main(int argc, char** argv)
                     session_builder.SetLocalDescription(answer, true);
                     session_builder.AddIceCandidate(0, "3572216972 1 tcp 1518280447 192.168.1.100 53228 typ host generation 0 network-id 1 network-cost 10"); // ufrag: TaFl
                 },
-                .on_signalling_state_changed_ = [&logger, &session_created_condition_variable, &session_created_mutex](SessionBuilder &session_builder, WebrtcSignallingState state)
+                .on_signalling_state_changed_ = [&logger, &session_created_condition_variable, &session_created_mutex, &session_created](SessionBuilder &session_builder, WebrtcSignallingState state)
                 {
                     if (state == WebrtcSignallingState::HaveRemoteOffer)
                     {
@@ -81,6 +82,7 @@ int main(int argc, char** argv)
                     else if (state == WebrtcSignallingState::Stable)
                     {
                         std::lock_guard<std::mutex> lock(session_created_mutex);
+                        session_created = true;
                         session_created_condition_variable.notify_one();
                     }
                 }
@@ -89,7 +91,11 @@ int main(int argc, char** argv)
             , argv[1]
         );
         session_builder->SetRemoteOffer(test_sdp);
-        session_created_condition_variable.wait(lock);
+        session_created_condition_variable.wait(lock, [&session_created] () -> bool
+            {
+                return session_created;
+            }
+        );
     } 
     catch (const std::exception &exception)
     {

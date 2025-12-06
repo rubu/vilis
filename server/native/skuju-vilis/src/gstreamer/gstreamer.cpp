@@ -80,3 +80,34 @@ void LoadPluginByPath(const std::string &path)
 
     gst_object_unref(plugin);
 }
+
+const GstStructure *CheckPromise(GstPromise *promise)
+{
+    if (gst_promise_wait(promise) != GST_PROMISE_RESULT_REPLIED)
+    {
+        throw std::runtime_error("promise does not contain a reply");
+    }
+    const GstStructure *reply = gst_promise_get_reply(promise);
+    if (reply == nullptr)
+    {
+        throw std::runtime_error("invalid reply");
+    }
+    const GValue *error_value = gst_structure_get_value(reply, "error");
+    if (error_value != nullptr)
+    {
+        const auto error_value_type = G_VALUE_TYPE(error_value);
+        if (error_value_type == G_TYPE_STRING)
+        {
+            const auto error_string = g_value_get_string(error_value);
+            throw std::runtime_error(error_string);
+        }
+        else if (error_value_type == G_TYPE_ERROR)
+        {
+            GError *error = static_cast<GError *>(g_value_get_boxed(error_value));
+            throw std::runtime_error(error->message);
+        }
+        const auto type_name = g_type_name(error_value_type);
+        throw std::runtime_error(std::string("reply contains unknown error type: ") + type_name);
+    }
+    return reply;
+}

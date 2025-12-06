@@ -1,11 +1,11 @@
-import fastify, { FastifyRequest } from 'fastify';
+import fastify, { FastifyRequest, FastifyReply } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
-import { mkdtemp, writeFile } from 'fs/promises';
 import { join } from 'path';
-import { tmpdir } from 'os';
-import { createSessionBuilder } from '../native/node-addon/node-addon.js';
+import { createSessionBuilder } from './node-addon.js';
+import { ServerSentEventResponse } from './server-sent-events-response.js';
 
 const server = fastify();
+
 server.setErrorHandler(function (error, request, reply) {
     console.error(error);
     reply.status(500).send();
@@ -17,17 +17,28 @@ interface IceCandidate {
     sdpMid: string;
 };
 
-interface SessionEntry {
+interface Session {
     offers: string[];
     iceCandidates: IceCandidate[];
     answer?: string;
     sessionBuilder?: any;
+    response: ServerSentEventResponse<any>;
 }
 
-const sessions = new Map<string, SessionEntry>();
+const sessions = new Map<string, Session>();
 
-server.get('/api/sessions', (req, res) => {
-    return { id: uuidv4() };
+server.get('/api/sessions', (request: FastifyRequest, reply: FastifyReply) => {
+    const id = uuidv4();
+    const session: Session = {
+        offers: [],
+        iceCandidates: [],
+        answer: undefined,
+        sessionBuilder: undefined,
+        response: ServerSentEventResponse.create(request, reply)
+    };
+    sessions.set(id, session);
+    session.response.sendEvent('id', id);
+    return reply
 });
 
 interface LogCallbackParam {
@@ -64,65 +75,63 @@ function webrtcSignallingStateToString(state: WebrtcSignallingState) {
 }
 
 server.post('/api/sessions/:sessionId/sdp', async (
-    req: FastifyRequest<{
+    request: FastifyRequest<{
         Params: { sessionId: string };
         Body: { sdp: string };
     }>,
-    res
+    reply
 ) => {
     return new Promise((resolve, reject) => {
-        const remoteOffer = req.body.sdp;
+        const remoteOffer = request.body.sdp;
         console.log('received remote offer:\n', remoteOffer);
-        let sessionEntry = sessions.get(req.params.sessionId);
-        if (sessionEntry) {
-            sessionEntry.offers.push(remoteOffer);
-        } else {
-            sessionEntry = { offers: [remoteOffer], iceCandidates: [] };
-            let sessionBuilder = createSessionBuilder({
-                remoteOffer,
-                whisperModelPath: join(import.meta.dirname, '..', '..', 'data', 'models', 'ggml-lumii.bin'),
-                logCallback: ({level, message}: LogCallbackParam) => {
-                    console.log(message);
+        let sessionEntry = sessions.get(request.params.sessionId);
+        if (!sessionEntry) {
+            reply.status(404);
+            return;
+        }
+        let sessionBuilder = createSessionBuilder({
+            remoteOffer,
+            whisperModelPath: join(import.meta.dirname, '..', '..', 'data', 'models', 'ggml-lumii.bin'),
+            logCallback: ({level, message}: LogCallbackParam) => {
+                console.log(message);
+            },
+            sessionBuilderCallbacks: {
+                onAnswerCreated: (answer: string) => {
+                    console.log('created answer:\n', answer);
+                    sessionBuilder.setLocalDescription({sdp: answer, isAnswer: true});
+                    resolve({sdp: answer});
                 },
-                sessionBuilderCallbacks: {
-                    onAnswerCreated: (answer: string) => {
-                        console.log('created answer:\n', answer);
-                        sessionBuilder.setLocalDescription({sdp: answer, isAnswer: true});
-                        resolve({sdp: answer});
-                    },
-                    onSignallingStateChanged: (state: WebrtcSignallingState) => {
-                        console.log('signalling state changed to', webrtcSignallingStateToString(state));
-                        if (state === WebrtcSignallingState.HaveRemoteOffer) {
-                            sessionBuilder.createAnswer();
-                        }
-                    }
-                },
-                sessionCallbacks: {
-                    onTranscribedSegment: (segmentText: string) => {
-                        console.log('whisper segment created:\n', segmentText);
+                onSignallingStateChanged: (state: WebrtcSignallingState) => {
+                    console.log('signalling state changed to', webrtcSignallingStateToString(state));
+                    if (state === WebrtcSignallingState.HaveRemoteOffer) {
+                        sessionBuilder.createAnswer();
                     }
                 }
-            });
-            sessionEntry.sessionBuilder = sessionBuilder;
-        }
-        sessions.set(req.params.sessionId, sessionEntry);
+            },
+            sessionCallbacks: {
+                onTranscribedSegment: (segmentText: string) => {
+                    console.log('whisper segment created:\n', segmentText);
+                }
+            }
+        });
+        sessionEntry.sessionBuilder = sessionBuilder;
     });
 });
 
 server.post('/api/sessions/:sessionId/ice-candidate', async (
-    req: FastifyRequest<{
+    request: FastifyRequest<{
         Params: { sessionId: string };
         Body: IceCandidate;
     }>,
-    res
+    reply
 ) => {
-    let sessionEntry = sessions.get(req.params.sessionId);
+    let sessionEntry = sessions.get(request.params.sessionId);
     if (!sessionEntry) {
-        res.status(404);
+        reply.status(404);
         return;
     }
-    console.log('received ice candidate:\n', req.body);
-    const { candidate, sdpMLineIndex, sdpMid } = req.body;
+    console.log('received ice candidate:\n', request.body);
+    const { candidate, sdpMLineIndex, sdpMid } = request.body;
     sessionEntry.iceCandidates.push({ candidate, sdpMLineIndex, sdpMid });
     sessionEntry.sessionBuilder.addIceCandidate({sdpMLineIndex, candidate});
 })

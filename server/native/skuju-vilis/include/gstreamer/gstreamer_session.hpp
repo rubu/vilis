@@ -82,6 +82,7 @@ private:
     GstElement *app_queue_;
     GstElement *appsink_;
     std::vector<std::shared_ptr<GStreamerSignalCallback>> gstreamer_signal_callbacks_;
+    std::vector<float> audio_samples_;
     /*
         glib main loop must be last so that it is destroyed first,
     */

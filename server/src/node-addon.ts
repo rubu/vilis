@@ -8,7 +8,7 @@ export const {
     getLibavFormatVersion,
     testCppException,
     createSessionBuilder,
-} = require(join(import.meta.dirname, '../../bin/node-addon.node'));
+} = require(join(import.meta.dirname, '../bin/node-addon.node'));
 
 console.info('loading native addon');
 let cppExceptionThrown = false;

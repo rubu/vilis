@@ -18,10 +18,14 @@ std::shared_ptr<SessionBuilder> SessionBuilder::Create(SessionBuilderType sessio
     switch (session_builder_type)
     {
     case SessionBuilderType::GStreamer:
-        return GStreamerSession::Create(logger
-            , std::move(session_builder_callbacks)
-            , std::move(session_callbacks)
-            , std::move(whisper_model_path)
-        );
+        {
+            auto gstreamer_session = GStreamerSession::Create(logger
+                , std::move(session_builder_callbacks)
+                , std::move(session_callbacks)
+                , std::move(whisper_model_path)
+            );
+            gstreamer_session->Start();
+            return gstreamer_session;
+        }
     }
 }

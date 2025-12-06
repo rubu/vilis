@@ -33,8 +33,22 @@
         {
             "type": "lldb",
             "request": "launch",
+            "name": "debug production server (lldb)",
+            "skipFiles": [
+                "<node_internals>/**"
+            ],
+            "program": "/opt/homebrew/bin/node",
+            "args": [
+                "${workspaceFolder}/server/dist/index.js"
+            ],
+            "cwd": "${workspaceFolder}/server"
+        },
+        {
+            "type": "lldb",
+            "request": "launch",
             "name": "debug skuju-vilis-cli",
             "program": "${workspaceFolder}/server/build/native/skuju-vilis/skuju-vilis-cli",
+            "cwd": "${workspaceFolder}/server",
             "args": [
                 "${workspaceFolder}/data/models/ggml-lumii.bin"
             ]
