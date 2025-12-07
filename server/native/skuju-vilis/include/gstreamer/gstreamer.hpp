@@ -34,6 +34,15 @@ struct GstCapsDeleter
     void operator()(GstCaps *caps) const;
 };
 
+struct GstMappedBuffer
+{
+    GstMappedBuffer(GstBuffer *buffer, GstMapFlags flags);
+    ~GstMappedBuffer();
+
+    GstBuffer *buffer_;
+    GstMapInfo map_info_;
+};
+
 using GstElementPtr = std::unique_ptr<GstElement, GstElementDeleter>;
 using GErrorPtr = std::unique_ptr<GError, GErrorDeleter>;
 using GstSDPMessagePtr = std::unique_ptr<GstSDPMessage, GstSDPMessageDeleter>;

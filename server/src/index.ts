@@ -95,6 +95,7 @@ server.post('/api/sessions/:sessionId/sdp', async (
         let sessionBuilder = createSessionBuilder({
             remoteOffer,
             whisperModelPath: join(import.meta.dirname, '..', '..', 'data', 'models', 'ggml-lumii.bin'),
+            whisperVadModelPath: join(import.meta.dirname, '..', '..', 'data', 'models', 'ggml-silero-v6.2.0.bin'),
             logCallback: ({level, message}: LogCallbackParam) => {
                 console.log(message);
             },

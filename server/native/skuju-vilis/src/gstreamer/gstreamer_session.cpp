@@ -72,10 +72,10 @@ static GstFlowReturn GstOnNewSample(GstAppSink *appsink, gpointer user_data)
 GStreamerSession::GStreamerSession(Logger &logger
     , SessionBuilderCallbacks session_builder_callbacks
     , SessionCallbacks session_callbacks
-    , const std::string &whisper_model_path
-)   : SessionBuilder(std::move(session_builder_callbacks), whisper_model_path)
-    , Session(std::move(session_callbacks), std::move(whisper_model_path))
-    , logger_(logger)
+    , std::string whisper_model_path
+    , std::string whisper_vad_model_path
+)   : SessionBuilder(std::move(session_builder_callbacks), whisper_model_path, whisper_vad_model_path)
+    , Session(logger, std::move(session_callbacks), std::move(whisper_model_path), std::move(whisper_vad_model_path))
     , glib_main_loop_(logger_)
     , pipeline_(gst_pipeline_new("webrtc-audio-pipeline"))
     , webrtc_(gst_element_factory_make("webrtcbin", "webrtc"))
@@ -438,13 +438,15 @@ std::shared_ptr<GStreamerSession> GStreamerSession::FromSessionDescription(Logge
     , SessionBuilderCallbacks session_builder_callbacks
     , SessionCallbacks session_callbacks
     , const std::string &session_description
-    , const std::string &whisper_model_path
+    , std::string whisper_model_path
+    , std::string whisper_vad_model_path
 )
 {
     auto gst_context = GStreamerSession::Create(logger
         , std::move(session_builder_callbacks)
         , std::move(session_callbacks)
-        , whisper_model_path
+        , std::move(whisper_model_path)
+        , std::move(whisper_vad_model_path)
     );
     gst_context->Start();
     gst_context->SetRemoteOffer(session_description);
@@ -475,12 +477,14 @@ std::shared_ptr<GStreamerSession> GStreamerSession::Create(Logger &logger
     , SessionBuilderCallbacks session_builder_callbacks
     , SessionCallbacks session_callbacks
     , std::string whisper_model_path
+    , std::string whisper_vad_model_path
 )
 {
     auto gstreamer_webrtc_context = std::shared_ptr<GStreamerSession>(new GStreamerSession(logger
         , std::move(session_builder_callbacks)
         , std::move(session_callbacks)
         , std::move(whisper_model_path)
+        , std::move(whisper_vad_model_path)
     ));
     gstreamer_webrtc_context->GetGLibMainLoop().InvokeAndWait([&gstreamer_webrtc_context]() {
         const auto glib_main_context = g_main_context_get_thread_default();
@@ -547,56 +551,14 @@ void GStreamerSession::OnNewSample(GstAppSink *appsink)
     GstBuffer *buffer = gst_sample_get_buffer(sample);
     if (buffer)
     {
-        // Get caps to know the audio format
+#if 0
         GstCaps *caps = gst_sample_get_caps(sample);
         GLibPtr<gchar> caps_str(gst_caps_to_string(caps));
-        
+        logger_.Log(Logger::Level::Debug, "received audio sample: " + std::to_string(map.size) + " bytes, caps: " + std::string(caps_str.get()));        
+#endif
         // Map the buffer to access the raw audio data
-        GstMapInfo map;
-        if (gst_buffer_map(buffer, &map, GST_MAP_READ))
-        {
-            // map.data contains the raw audio samples
-            // map.size is the size in bytes
-            //logger_.Log(Logger::Level::Debug, "received audio sample: " + std::to_string(map.size) + " bytes, caps: " + std::string(caps_str.get()));
-            const size_t new_samples = map.size / sizeof(float);
-            const size_t existing_samples = audio_samples_.size();
-            audio_samples_.resize(existing_samples + new_samples);
-            memcpy(audio_samples_.data() + existing_samples, map.data, map.size);
-            if (audio_samples_.size() >= 5 * 16000) // 5 seconds of audio
-            {
-                
-                
-                if (whisper_full(whisper_context_.get()
-                    , whisper_params_
-                    , reinterpret_cast<float*>(audio_samples_.data())
-                    , static_cast<int>(audio_samples_.size())
-                    ) == -1)
-                {
-                    logger_.Log(Logger::Level::Error, "failed to transcribe audio");
-                    gst_buffer_unmap(buffer, &map);
-                    return;
-                }
-
-                const int n_segments = whisper_full_n_segments(whisper_context_.get());
-                if (n_segments != 0)
-                {
-                    std::stringstream log_message_stream;
-                    log_message_stream << "transcribed "
-                        << audio_samples_.size() 
-                        << " audio samples to "
-                        << n_segments
-                        << " segments";
-                    logger_.Log(Logger::Level::Debug, log_message_stream.str());
-                    for (int i = 0; i < n_segments; ++i)
-                    {
-                        const char * text = whisper_full_get_segment_text(whisper_context_.get(), i);
-                        (*session_callbacks_.on_transcribed_segment_)(text, audio_samples_);
-                    }
-                }
-                audio_samples_.clear();
-            }
-            gst_buffer_unmap(buffer, &map);
-        }
+        GstMappedBuffer mapped_buffer(buffer, GST_MAP_READ);
+        AddAudioSamples(reinterpret_cast<float*>(mapped_buffer.map_info_.data), mapped_buffer.map_info_.size / sizeof(float));
     }
     else
     {

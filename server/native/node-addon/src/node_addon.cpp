@@ -48,6 +48,7 @@ public:
         const auto &params = info[0].As<Napi::Object>();
         const auto &offer_path = params.Get("remoteOffer").As<Napi::String>();
         const auto &whisper_model_path = params.Get("whisperModelPath").As<Napi::String>();
+        const auto &whisper_vad_model_path = params.Get("whisperVadModelPath").As<Napi::String>();
         const auto &js_log_callback = params.Get("logCallback").As<Napi::Function>();
         const auto &session_builder_callbacks = params.Get("sessionBuilderCallbacks").As<Napi::Object>();
         const auto &on_answer_created = session_builder_callbacks.Get("onAnswerCreated").As<Napi::Function>();
@@ -100,6 +101,7 @@ public:
                 }
             }
             , whisper_model_path.ToString()
+            , whisper_vad_model_path.ToString()
         );
         session_builder_->SetRemoteOffer(offer_path.ToString());
     }

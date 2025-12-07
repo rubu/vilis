@@ -3,6 +3,8 @@ import { v4 } from "uuid";
 import { join as join$1 } from "path";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { Readable } from "stream";
+import { encode } from "wav-encoder";
 const require$1 = createRequire(import.meta.url);
 const {
   getGstVersion,
@@ -27,14 +29,98 @@ try {
   }
 }
 console.info(`gstreamer version: ${getGstVersion()}`);
+class ByteStream extends Readable {
+  buffers = [];
+  totalLength = 0;
+  pendingReadSize = 0;
+  constructor(options) {
+    super(options);
+  }
+  write(data) {
+    this.buffers.push(data);
+    this.totalLength += data.length;
+    if (this.pendingReadSize > 0) {
+      this._read(this.pendingReadSize);
+    }
+  }
+  _read(size) {
+    if (this.totalLength === 0) {
+      this.pendingReadSize = size;
+      return;
+    }
+    let chunk;
+    if (size > 0) {
+      chunk = Buffer.alloc(Math.min(size, this.totalLength));
+      let offset = 0;
+      while (offset < chunk.length) {
+        const buffer = this.buffers[0];
+        const bytesToCopy = Math.min(buffer.length, chunk.length - offset);
+        buffer.copy(chunk, offset, 0, bytesToCopy);
+        if (bytesToCopy < buffer.length) {
+          this.buffers[0] = buffer.slice(bytesToCopy);
+        } else {
+          this.buffers.shift();
+        }
+        offset += bytesToCopy;
+      }
+    } else {
+      chunk = Buffer.concat(this.buffers, this.totalLength);
+      this.buffers = [];
+    }
+    this.totalLength -= chunk.length;
+    this.pendingReadSize = 0;
+    this.push(chunk);
+  }
+}
+class ServerSentEventResponse {
+  stream;
+  constructor(request) {
+    this.stream = new ByteStream();
+  }
+  static create(request, reply) {
+    const acceptHeaders = request.headers["accept"];
+    if (!acceptHeaders.includes("text/event-stream")) {
+      throw new Error("the request does not accept server sent events");
+    }
+    reply.code(200);
+    reply.headers({
+      "Content-Type": "text/event-stream",
+      "Transfer-Encoding": "identity",
+      "Cache-Control": "no-cache"
+    });
+    let serverSentEventResponse = new ServerSentEventResponse(request);
+    reply.send(serverSentEventResponse.stream);
+    return serverSentEventResponse;
+  }
+  sendEvent(event, data) {
+    this.stream.write(Buffer.from(`event: ${event}
+`));
+    if (data) {
+      this.stream.write(Buffer.from(`data: ${JSON.stringify(data)}
+
+`));
+    }
+  }
+}
 const server = fastify();
 server.setErrorHandler(function(error, request, reply) {
   console.error(error);
   reply.status(500).send();
 });
 const sessions = /* @__PURE__ */ new Map();
-server.get("/api/sessions", (req, res) => {
-  return { id: v4() };
+server.get("/api/sessions", (request, reply) => {
+  const id = v4();
+  const session = {
+    offers: [],
+    iceCandidates: [],
+    answer: void 0,
+    sessionBuilder: void 0,
+    response: ServerSentEventResponse.create(request, reply),
+    transcriptions: []
+  };
+  sessions.set(id, session);
+  session.response.sendEvent("id", id);
+  return reply;
 });
 function webrtcSignallingStateToString(state) {
   switch (state) {
@@ -54,53 +140,70 @@ function webrtcSignallingStateToString(state) {
       return "unknown";
   }
 }
-server.post("/api/sessions/:sessionId/sdp", async (req, res) => {
+server.post("/api/sessions/:sessionId/sdp", async (request, reply) => {
   return new Promise((resolve, reject) => {
-    const remoteOffer = req.body.sdp;
+    const remoteOffer = request.body.sdp;
     console.log("received remote offer:\n", remoteOffer);
-    let sessionEntry = sessions.get(req.params.sessionId);
-    if (sessionEntry) {
-      sessionEntry.offers.push(remoteOffer);
-    } else {
-      sessionEntry = { offers: [remoteOffer], iceCandidates: [] };
-      let sessionBuilder = createSessionBuilder({
-        remoteOffer,
-        whisperModelPath: join$1(import.meta.dirname, "..", "..", "data", "models", "ggml-lumii.bin"),
-        logCallback: ({ level, message }) => {
-          console.log(message);
+    let session = sessions.get(request.params.sessionId);
+    if (!session) {
+      reply.status(404);
+      return;
+    }
+    let sessionBuilder = createSessionBuilder({
+      remoteOffer,
+      whisperModelPath: join$1(import.meta.dirname, "..", "..", "data", "models", "ggml-lumii.bin"),
+      whisperVadModelPath: join$1(import.meta.dirname, "..", "..", "data", "models", "ggml-silero-v6.2.0.bin"),
+      logCallback: ({ level, message }) => {
+        console.log(message);
+      },
+      sessionBuilderCallbacks: {
+        onAnswerCreated: (answer) => {
+          console.log("created answer:\n", answer);
+          sessionBuilder.setLocalDescription({ sdp: answer, isAnswer: true });
+          resolve({ sdp: answer });
         },
-        sessionBuilderCallbacks: {
-          onAnswerCreated: (answer) => {
-            console.log("created answer:\n", answer);
-            sessionBuilder.setLocalDescription({ sdp: answer, isAnswer: true });
-            resolve({ sdp: answer });
-          },
-          onSignallingStateChanged: (state) => {
-            console.log("signalling state changed to", webrtcSignallingStateToString(state));
-            if (state === 3) {
-              sessionBuilder.createAnswer();
-            }
-          }
-        },
-        sessionCallbacks: {
-          onTranscribedSegment: (segmentText) => {
-            console.log("received transcribed segment:\n", segmentText);
+        onSignallingStateChanged: (state) => {
+          console.log("signalling state changed to", webrtcSignallingStateToString(state));
+          if (state === 3) {
+            sessionBuilder.createAnswer();
           }
         }
-      });
-      sessionEntry.sessionBuilder = sessionBuilder;
-    }
-    sessions.set(req.params.sessionId, sessionEntry);
+      },
+      sessionCallbacks: {
+        onTranscribedSegment: ({ text, samples }) => {
+          console.log("transcribed segment:\n", text);
+          const id = v4();
+          session.transcriptions.push({ id, text, samples });
+          session.response.sendEvent("transcription", { text, id });
+        }
+      }
+    });
+    session.sessionBuilder = sessionBuilder;
   });
 });
-server.post("/api/sessions/:sessionId/ice-candidate", async (req, res) => {
-  let sessionEntry = sessions.get(req.params.sessionId);
-  if (!sessionEntry) {
-    res.status(404);
+server.get("/api/sessions/:sessionId/transcriptions/:transcriptionId/audio.wav", async (request, reply) => {
+  let session = sessions.get(request.params.sessionId);
+  if (!session) {
+    reply.status(404);
     return;
   }
-  console.log("received ice candidate:\n", req.body);
-  const { candidate, sdpMLineIndex, sdpMid } = req.body;
+  let transcription = session.transcriptions.find((t) => t.id === request.params.transcriptionId);
+  if (!transcription) {
+    reply.status(404);
+    return;
+  }
+  let buffer = await encode({ sampleRate: 16e3, float: true, channelData: [transcription.samples] });
+  reply.header("Content-Type", "audio/wav");
+  reply.send(Buffer.from(buffer));
+});
+server.post("/api/sessions/:sessionId/ice-candidate", async (request, reply) => {
+  let sessionEntry = sessions.get(request.params.sessionId);
+  if (!sessionEntry) {
+    reply.status(404);
+    return;
+  }
+  console.log("received ice candidate:\n", request.body);
+  const { candidate, sdpMLineIndex, sdpMid } = request.body;
   sessionEntry.iceCandidates.push({ candidate, sdpMLineIndex, sdpMid });
   sessionEntry.sessionBuilder.addIceCandidate({ sdpMLineIndex, candidate });
 });

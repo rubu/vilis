@@ -37,6 +37,7 @@ private:
 public:
     SessionBuilder(SessionBuilderCallbacks session_builder_callbacks
         , std::string whisper_model_path
+        , std::string whisper_vad_model_path
     );
     virtual ~SessionBuilder() = default;
 
@@ -50,10 +51,12 @@ public:
         , SessionBuilderCallbacks session_builder_callbacks
         , SessionCallbacks session_callbacks
         , std::string whisper_model_path
+        , std::string whisper_vad_model_path
     );
 
 protected:
     SessionBuilderCallbacks session_builder_callbacks_;
     std::vector<SessionDescriptionEntry> session_description_entries_;
     const std::string whisper_model_path_;
+    const std::string whisper_vad_model_path_;
 };

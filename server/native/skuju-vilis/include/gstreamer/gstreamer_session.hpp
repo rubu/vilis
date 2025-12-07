@@ -53,23 +53,25 @@ public:
         , SessionBuilderCallbacks session_builder_callbacks
         , SessionCallbacks session_callbacks
         , const std::string &session_description
-        , const std::string &whisper_model_path
+        , std::string whisper_model_path
+        , std::string whisper_vad_model_path
     );
     static std::shared_ptr<GStreamerSession> Create(Logger &logger
         , SessionBuilderCallbacks session_builder_callbacks
         , SessionCallbacks session_callbacks
         , std::string whisper_model_path
+        , std::string whisper_vad_model_path
     );
 
 private:
     GStreamerSession(Logger &logger
         , SessionBuilderCallbacks session_builder_callbacks
         , SessionCallbacks session_callbacks
-        , const std::string &whisper_model_path
+        , std::string whisper_model_path
+        , std::string whisper_vad_model_path
     );
 
 private:
-    Logger &logger_;
     std::mutex state_change_mutex_;
     std::condition_variable state_change_condition_variable_;
     std::unordered_map<uintptr_t, GstState> element_states_;
@@ -82,7 +84,6 @@ private:
     GstElement *app_queue_;
     GstElement *appsink_;
     std::vector<std::shared_ptr<GStreamerSignalCallback>> gstreamer_signal_callbacks_;
-    std::vector<float> audio_samples_;
     /*
         glib main loop must be last so that it is destroyed first,
     */

@@ -30,6 +30,11 @@ curl -L https://huggingface.co/maigonis/TildeOpen-30b-v1.1-Q4_K_M-GGUF/resolve/m
 curl -L https://huggingface.co/RaivisDejus/whisper.cpp-lv/resolve/main/ggml-lumii.bin --output data/models/ggml-lumii.bin
 ```
 
+## whisper silero
+```
+curl -L https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin  --output data/models/ggml-silero-v6.2.0.bin
+```
+
 ## brew
 
 ```

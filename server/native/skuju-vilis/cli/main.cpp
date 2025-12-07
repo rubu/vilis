@@ -89,6 +89,7 @@ int main(int argc, char** argv)
             }
             , {}
             , argv[1]
+            , argv[2]
         );
         session_builder->SetRemoteOffer(test_sdp);
         session_created_condition_variable.wait(lock, [&session_created] () -> bool

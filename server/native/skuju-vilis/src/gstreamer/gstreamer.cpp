@@ -25,6 +25,21 @@ void GstCapsDeleter::operator()(GstCaps *caps) const
     gst_caps_unref(caps);
 }
 
+GstMappedBuffer::GstMappedBuffer(GstBuffer *buffer, GstMapFlags flags) : buffer_(buffer)
+{
+    if (gst_buffer_map(buffer, &map_info_, flags) == FALSE)
+    {
+        std::stringstream error_message_stream;
+        error_message_stream << "failed to map buffer 0x" << std::hex << buffer << " with flags " << flags;
+        throw std::runtime_error(error_message_stream.str());
+    }
+}
+
+GstMappedBuffer::~GstMappedBuffer()
+{
+    gst_buffer_unmap(buffer_, &map_info_);
+}
+
 GstSDPMessagePtr FromSdpText(const std::string &sdp_text)
 {
     GstSDPMessage *sdp_message_ptr = nullptr;
