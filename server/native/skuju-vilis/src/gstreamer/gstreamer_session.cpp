@@ -564,8 +564,10 @@ void GStreamerSession::OnNewSample(GstAppSink *appsink)
             memcpy(audio_samples_.data() + existing_samples, map.data, map.size);
             if (audio_samples_.size() >= 5 * 16000) // 5 seconds of audio
             {
+                
+                
                 if (whisper_full(whisper_context_.get()
-                    , whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
+                    , whisper_params_
                     , reinterpret_cast<float*>(audio_samples_.data())
                     , static_cast<int>(audio_samples_.size())
                     ) == -1)
@@ -588,8 +590,8 @@ void GStreamerSession::OnNewSample(GstAppSink *appsink)
                     for (int i = 0; i < n_segments; ++i)
                     {
                         const char * text = whisper_full_get_segment_text(whisper_context_.get(), i);
-                        (*session_callbacks_.on_transcribed_segment_)(text);
-                    }                    
+                        (*session_callbacks_.on_transcribed_segment_)(text, audio_samples_);
+                    }
                 }
                 audio_samples_.clear();
             }

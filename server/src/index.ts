@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { join } from 'path';
 import { createSessionBuilder } from './node-addon.js';
 import { ServerSentEventResponse } from './server-sent-events-response.js';
+import { encode } from 'wav-encoder';
 
 const server = fastify();
 
@@ -23,6 +24,7 @@ interface Session {
     answer?: string;
     sessionBuilder?: any;
     response: ServerSentEventResponse<any>;
+    transcriptions: { id: string, text: string, samples: number[] }[];
 }
 
 const sessions = new Map<string, Session>();
@@ -34,7 +36,8 @@ server.get('/api/sessions', (request: FastifyRequest, reply: FastifyReply) => {
         iceCandidates: [],
         answer: undefined,
         sessionBuilder: undefined,
-        response: ServerSentEventResponse.create(request, reply)
+        response: ServerSentEventResponse.create(request, reply),
+        transcriptions: []
     };
     sessions.set(id, session);
     session.response.sendEvent('id', id);
@@ -84,8 +87,8 @@ server.post('/api/sessions/:sessionId/sdp', async (
     return new Promise((resolve, reject) => {
         const remoteOffer = request.body.sdp;
         console.log('received remote offer:\n', remoteOffer);
-        let sessionEntry = sessions.get(request.params.sessionId);
-        if (!sessionEntry) {
+        let session = sessions.get(request.params.sessionId);
+        if (!session) {
             reply.status(404);
             return;
         }
@@ -109,13 +112,37 @@ server.post('/api/sessions/:sessionId/sdp', async (
                 }
             },
             sessionCallbacks: {
-                onTranscribedSegment: (segmentText: string) => {
-                    console.log('whisper segment created:\n', segmentText);
+                onTranscribedSegment: ({text, samples}: {text: string, samples: number[]}) => {
+                    console.log('transcribed segment:\n', text);
+                    const id = uuidv4();
+                    session.transcriptions.push({id, text, samples});
+                    session.response.sendEvent('transcription', {text, id });
                 }
             }
         });
-        sessionEntry.sessionBuilder = sessionBuilder;
+        session.sessionBuilder = sessionBuilder;
     });
+});
+
+server.get('/api/sessions/:sessionId/transcriptions/:transcriptionId/audio.wav', async (
+    request: FastifyRequest<{
+        Params: { sessionId: string, transcriptionId: string };
+    }>,
+    reply: FastifyReply
+) => {
+    let session = sessions.get(request.params.sessionId);
+    if (!session) {
+        reply.status(404);
+        return;
+    }
+    let transcription = session.transcriptions.find(t => t.id === request.params.transcriptionId);
+    if (!transcription) {
+        reply.status(404);
+        return;
+    }
+    let buffer = await encode({ sampleRate: 16000, float: true, channelData: [ transcription.samples ] })
+    reply.header('Content-Type', 'audio/wav');
+    reply.send(Buffer.from(buffer));
 });
 
 server.post('/api/sessions/:sessionId/ice-candidate', async (

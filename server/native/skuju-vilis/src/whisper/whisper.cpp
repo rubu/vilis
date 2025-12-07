@@ -7,7 +7,7 @@ void WhisperContextDeleter::operator()(whisper_context * ctx)
     whisper_free(ctx);
 }
 
-WhisperContextPtr FromModelPath(const std::string &model_path, NewSegmetnCallback new_segment_callback)
+WhisperContextPtr FromModelPath(const std::string &model_path)
 {
     whisper_context_params context_params = whisper_context_default_params();
     whisper_context * context = whisper_init_from_file_with_params(model_path.c_str(), context_params);

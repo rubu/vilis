@@ -16,4 +16,5 @@ protected:
 protected:
     SessionCallbacks session_callbacks_;
     WhisperContextPtr whisper_context_;
+    whisper_full_params whisper_params_;
 };

@@ -40,7 +40,12 @@
         "ios": "cpp",
         "ratio": "cpp",
         "streambuf": "cpp",
-        "optional": "cpp"
+        "optional": "cpp",
+        "deque": "cpp",
+        "regex": "cpp",
+        "charconv": "cpp",
+        "forward_list": "cpp",
+        "sstream": "cpp"
     },
     "cmake.sourceDirectory": "/Users/rudolfs/Development/GitHub/rubu/skuju-vilis/server"
 }

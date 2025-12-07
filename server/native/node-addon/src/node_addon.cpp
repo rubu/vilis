@@ -60,9 +60,24 @@ public:
         });
         const auto &session_callbacks = params.Get("sessionCallbacks").As<Napi::Object>();
         const auto &on_transcribed_segment = session_callbacks.Get("onTranscribedSegment").As<Napi::Function>();
-        auto thread_safe_on_transcribed_segment = CreateThreadSafeFunction<const std::string &>(env, on_transcribed_segment, "onTranscribedSegment", [](const Napi::Env &env, const Napi::Function &js_callback, const std::string &segment_text) {
-            js_callback.Call({ Napi::String::New(env, segment_text) });
-        });
+        auto thread_safe_on_transcribed_segment = CreateThreadSafeFunction<const std::string &, std::vector<float>>(env
+            , on_transcribed_segment
+            , "onTranscribedSegment"
+            , [](const Napi::Env &env
+                , const Napi::Function &js_callback
+                , const std::string &segment_text
+                , std::vector<float> samples)
+                {
+                    Napi::Float32Array samples_array = Napi::Float32Array::New(env, samples.size());
+                    for (size_t i = 0; i < samples.size(); ++i) {
+                        samples_array[i] = Napi::Number::New(env, samples[i]);
+                    }
+                    Napi::Object result = Napi::Object::New(env);
+                    result.Set("text", Napi::String::New(env, segment_text));
+                    result.Set("samples", samples_array);
+                    js_callback.Call({ result });
+                }
+        );
         node_logger_ = std::make_unique<NodeLogger>(Logger::Level::Debug, env, js_log_callback);
         session_builder_ = SessionBuilder::Create(SessionBuilder::SessionBuilderType::GStreamer
             , *node_logger_
@@ -79,9 +94,9 @@ public:
             }
             , SessionCallbacks
             {
-                .on_transcribed_segment_ = [thread_safe_on_transcribed_segment](const std::string &segment_text) 
+                .on_transcribed_segment_ = [thread_safe_on_transcribed_segment](const std::string &segment_text, std::vector<float> samples)
                 {
-                    thread_safe_on_transcribed_segment->Invoke(segment_text);
+                    thread_safe_on_transcribed_segment->Invoke(segment_text, samples);
                 }
             }
             , whisper_model_path.ToString()

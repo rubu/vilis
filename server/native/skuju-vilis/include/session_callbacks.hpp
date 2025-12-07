@@ -8,5 +8,5 @@ class Session;
 
 struct SessionCallbacks
 {
-    std::optional<std::function<void(const std::string &)>> on_transcribed_segment_;
+    std::optional<std::function<void(const std::string &, const std::vector<float> &)>> on_transcribed_segment_;
 };

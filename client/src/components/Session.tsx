@@ -25,6 +25,7 @@ export default function Session({ stream, size, padding = 8, style }: SessionPro
   const animationFrameRef = useRef<number | null>(null);
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [transcriptions, setTranscriptions] = useState<{text: string}[]>([]);
 
   useEffect(() => {
     const sessionEventSource = new EventSource('/api/sessions')
@@ -33,6 +34,7 @@ export default function Session({ stream, size, padding = 8, style }: SessionPro
           setSessionState(SessionState.Ready);
       });
       sessionEventSource.addEventListener('transcription', (event) => {
+        setTranscriptions(prevTranscriptions => [...prevTranscriptions, JSON.parse(event.data)]);
       });
       sessionEventSource.onerror = (event) => {
         console.error('error creating session:', event);
@@ -174,89 +176,99 @@ export default function Session({ stream, size, padding = 8, style }: SessionPro
   const circumference = 2 * Math.PI * radius;
 
   return (
-    <div style={{ position: 'relative', ...style }}>
-      {sessionState === SessionState.Loading && (
-        <svg
-          width={spinnerSize}
-          height={spinnerSize}
-          style={{
-            position: 'absolute',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            zIndex: 2,
-          }}
-        >
-          <style>
-            {`
-              @keyframes spin {
-                0% { transform: rotate(0deg); }
-                100% { transform: rotate(360deg); }
-              }
-            `}
-          </style>
-          <circle
-            cx={spinnerSize / 2}
-            cy={spinnerSize / 2}
-            r={radius}
-            fill="none"
-            stroke="#4caf50"
-            strokeWidth={strokeWidth}
-            strokeDasharray={`${circumference * 0.25} ${circumference * 0.75}`}
-            strokeLinecap="round"
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <div style={{ position: 'relative', ...style }}>
+        {sessionState === SessionState.Loading && (
+          <svg
+            width={spinnerSize}
+            height={spinnerSize}
             style={{
-              transformOrigin: 'center',
-              animation: 'spin 1s linear infinite',
+              position: 'absolute',
+              top: '50%',
+              left: '50%',
+              transform: 'translate(-50%, -50%)',
+              zIndex: 2,
             }}
-          />
-        </svg>
-      )}
-      <div 
-        onClick={onClick}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-        style={{ 
-          width: `${size}px`, 
-          height: `${size}px`,
-          position: 'relative',
-          padding: `${padding}px`,
-          borderRadius: '50%',
-          backgroundColor: sessionState === SessionState.Error ? '#f44336' : '#ffffff',
-          boxShadow: sessionState === SessionState.Active
-            ? '0 0 12px rgba(76, 175, 80, 0.8)'
-            : isHovered ? '0 0 12px rgba(0, 0, 0, 0.5)' : '0 0 12px rgba(0, 0, 0, 0.25)',
-          boxSizing: 'border-box',
-          overflow: 'hidden',
-          cursor: sessionState === SessionState.Ready ? 'pointer' : 'default',
-          transition: 'box-shadow 0.15s ease-out, background-color 0.15s ease-out',
-        }}>
-        <div style={{
-          position: 'absolute',
-          bottom: padding,
-          left: padding,
-          right: padding,
-          height: `calc(${volume * 100}% - ${padding * 2}px)`,
-          maxHeight: `calc(100% - ${padding * 2}px)`,
-          backgroundColor: volume > 0.7 ? '#f44336' : volume > 0.4 ? '#ff9800' : '#4caf50',
-          transition: 'height 0.1s ease-out, background-color 0.1s ease-out',
-          borderRadius: '50%',
-          zIndex: 0
-        }}/>
-        <div style={{
-          position: 'relative',
-          width: '100%',
-          height: '100%',
-          zIndex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-          {sessionState === SessionState.Error ? (
-            <span style={{ fontSize: `${size * 0.5}px` }}>😢</span>
-          ) : (
-            <MicrophoneSvg />
-          )}
+          >
+            <style>
+              {`
+                @keyframes spin {
+                  0% { transform: rotate(0deg); }
+                  100% { transform: rotate(360deg); }
+                }
+              `}
+            </style>
+            <circle
+              cx={spinnerSize / 2}
+              cy={spinnerSize / 2}
+              r={radius}
+              fill="none"
+              stroke="#4caf50"
+              strokeWidth={strokeWidth}
+              strokeDasharray={`${circumference * 0.25} ${circumference * 0.75}`}
+              strokeLinecap="round"
+              style={{
+                transformOrigin: 'center',
+                animation: 'spin 1s linear infinite',
+              }}
+            />
+          </svg>
+        )}
+        <div 
+          onClick={onClick}
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+          style={{ 
+            width: `${size}px`, 
+            height: `${size}px`,
+            position: 'relative',
+            padding: `${padding}px`,
+            borderRadius: '50%',
+            backgroundColor: sessionState === SessionState.Error ? '#f44336' : '#ffffff',
+            boxShadow: sessionState === SessionState.Active
+              ? '0 0 12px rgba(76, 175, 80, 0.8)'
+              : isHovered ? '0 0 12px rgba(0, 0, 0, 0.5)' : '0 0 12px rgba(0, 0, 0, 0.25)',
+            boxSizing: 'border-box',
+            overflow: 'hidden',
+            cursor: sessionState === SessionState.Ready ? 'pointer' : 'default',
+            transition: 'box-shadow 0.15s ease-out, background-color 0.15s ease-out',
+          }}>
+          <div style={{
+            position: 'absolute',
+            bottom: padding,
+            left: padding,
+            right: padding,
+            height: `calc(${volume * 100}% - ${padding * 2}px)`,
+            maxHeight: `calc(100% - ${padding * 2}px)`,
+            backgroundColor: volume > 0.7 ? '#f44336' : volume > 0.4 ? '#ff9800' : '#4caf50',
+            transition: 'height 0.1s ease-out, background-color 0.1s ease-out',
+            borderRadius: '50%',
+            zIndex: 0
+          }}/>
+          <div style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            zIndex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+            {sessionState === SessionState.Error ? (
+              <span style={{ fontSize: `${size * 0.5}px` }}>😢</span>
+            ) : (
+              <MicrophoneSvg />
+            )}
+          </div>
         </div>
+      </div>
+      <div>
+        {transcriptions.map(({id, text}) => (
+          <div key={id} style={{ display: 'flex', flexDirection: 'column'}}>
+            <label>{text}</label>
+            <audio src={`/api/sessions/${sessionId}/transcriptions/${id}/audio.wav`} controls />
+          </div>
+        ))}
       </div>
     </div>
   )
